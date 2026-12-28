@@ -28,6 +28,7 @@ export const item = (ref: string, quote: string, extra: Partial<Draft['items'][n
   priority: 'pending',
   evidence: [{ ref, quote }],
   resolvedBy: null,
+  contradiction: null,
   flags: [],
   ...extra,
 });

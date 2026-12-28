@@ -26,6 +26,7 @@ export type Handover = {
 export type Log = (message: string, details: object) => void;
 
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
+const flagsOf = (i: DraftItem) => (i.contradiction ? [i.contradiction, ...i.flags] : i.flags);
 const isOpen = (s: Source) => s.status !== 'resolved';
 
 /** The dates decide the state, so the model cannot get it wrong. */
@@ -59,11 +60,11 @@ export function problemsWith(item: DraftItem, byId: Map<string, Source>, timezon
 
   // The day after an entry is allowed too: "tomorrow" written at 00:45 can mean either date.
   const facts = cited
-    .flatMap((s) => [s.id, s.text, s.room && `room ${s.room}`, s.guest, localTime(s, timezone), ...(s.shift ? datesAround(s.shift) : [])])
+    .flatMap((s) => ['room', s.id, s.text, s.room, s.guest, localTime(s, timezone), ...(s.shift ? datesAround(s.shift) : [])])
     .join(' ')
     .toLowerCase();
   const numbers = new Set(numbersIn(facts));
-  for (const line of [item.text, item.action ?? '', ...item.flags]) {
+  for (const line of [item.text, item.action ?? '', ...flagsOf(item)]) {
     for (const n of numbersIn(line)) {
       if (!numbers.has(n)) problems.push(`the number ${n} in "${line}" is not in the cited entries`);
     }
@@ -178,13 +179,13 @@ export async function createHandover(input: Input, generate: Generate, log: Log)
       state: stateOf(refs.map((r) => byId.get(r)!), byId.get(d.resolvedBy ?? ''), morningDate),
       refs,
       evidence: d.evidence,
-      flags: d.flags,
+      flags: flagsOf(d),
     };
   });
   if (result.missing.length) {
     const ids = result.missing.map((s) => s.id);
     log('entries shown word for word', { ids });
-    warnings.push(`${ids.length} entries are shown word for word because no summary of them could be verified: ${ids.join(', ')}.`);
+    warnings.push(`Shown word for word, because no summary could be verified: ${ids.join(', ')}.`);
     items.push(...result.missing.map((s) => rawItem(s, morningDate)));
   }
   const rank = { act: 0, pending: 1, fyi: 2 };

@@ -13,7 +13,8 @@ export const Draft = z.object({
         .min(1)
         .describe('One or more per entry used, oldest first'),
       resolvedBy: z.string().nullable().describe('Id of the entry that settles the matter, or null while it is open'),
-      flags: z.array(z.string()).describe('What is missing, unclear or contradictory in the entries'),
+      contradiction: z.string().nullable().describe('Both versions, when two entries or two people disagree about a fact; else null'),
+      flags: z.array(z.string()).describe('What else is missing, unclear or not approved'),
     }),
   ),
   notOperational: z.array(z.string()).describe('Ids of free-text entries that only greet, sign off or explain the log'),
@@ -41,7 +42,7 @@ Put the most urgent item first.
 
 Facts
 - Use only what the entries say. Do not guess a cause, person, room, amount, date or outcome. Do not calculate. If something is unknown, say so in flags.
-- Two entries that disagree: state both versions, choose neither, and always add a flag that names the contradiction.
+- Two entries that disagree: state both versions, choose neither, and fill in contradiction.
 - When an entry gives a time limit, compare it with the dates in the log. Flag it when the limit is over, or when the log does not show when it started.
 - Say "the guest", never he or she, unless the entry does.
 - "status" is what the clerk ticked. If the description shows work left, the matter is open.
