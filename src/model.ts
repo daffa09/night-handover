@@ -35,7 +35,8 @@ export const Draft = z.object({
 });
 export type Draft = z.infer<typeof Draft>;
 export type Log = (message: string, details: object) => void;
-export type Generate = (prompt: string, log: Log) => Promise<unknown>;
+/** `limit` is how long to keep trying models, in ms. */
+export type Generate = (prompt: string, log: Log, options?: { schema: z.ZodType; limit: number }) => Promise<unknown>;
 
 export class ModelError extends Error {}
 
@@ -106,20 +107,19 @@ Entries, oldest night first:
 ${JSON.stringify(sources.map((s) => forModel(s, timezone)), null, 1)}${retry}`;
 }
 
-const { $schema: _, ...schema } = z.toJSONSchema(Draft);
-
 /** Tries each model in GEMINI_MODEL, twice: on the free tier a model is often full for a moment or out of quota. */
-export const gemini: Generate = async (prompt, log) => {
+export const gemini: Generate = async (prompt, log, { schema, limit } = { schema: Draft, limit: 90_000 }) => {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new ModelError('GEMINI_API_KEY is not set');
+  const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema);
   const failures: string[] = [];
   const models = (process.env.GEMINI_MODEL ?? 'gemini-3.6-flash,gemini-3.5-flash,gemini-3-flash-preview').split(',');
-  const giveUp = Date.now() + 90_000;
+  const giveUp = Date.now() + limit;
   for (const model of [...models, ...models]) {
     if (Date.now() > giveUp) break;
     const started = Date.now();
     try {
-      const answer = await ask(model, key, prompt);
+      const answer = await ask(model, key, prompt, jsonSchema);
       log('model answered', { model, ms: Date.now() - started });
       return answer;
     } catch (e) {
@@ -131,7 +131,7 @@ export const gemini: Generate = async (prompt, log) => {
   throw new ModelError(`The language model is not available. Try again in a minute. (${failures.join('; ')})`);
 };
 
-async function ask(model: string, key: string, prompt: string): Promise<unknown> {
+async function ask(model: string, key: string, prompt: string, schema: object): Promise<unknown> {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },

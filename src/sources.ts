@@ -31,6 +31,8 @@ export type Source = {
   id: string;
   kind: 'event' | 'prose';
   text: string;
+  /** English version of an entry in another language, made by the model. */
+  translation?: string;
   /** Morning (YYYY-MM-DD) that ends the shift this entry belongs to. Null: the log gives no date. */
   shift: string | null;
   timestamp?: string;

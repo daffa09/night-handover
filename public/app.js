@@ -28,6 +28,9 @@ function marked(text, quotes) {
   return [...out, text.slice(from)];
 }
 
+const translated = ({ translation }) =>
+  translation ? [el('p', 'translation', el('b', '', 'In English (machine translation)'), translation)] : [];
+
 function origin(source) {
   const when = source.timestamp?.replace('T', ' ').slice(0, 16);
   const about = [source.room && `room ${source.room}`, source.guest, source.status && `status: ${source.status}`];
@@ -88,6 +91,7 @@ function openDetail(item, sources) {
           el('b', '', s.shift ? `Night ending ${day(s.shift)}` : 'No date in the log'),
           el('span', 'meta', origin(s)),
           el('blockquote', '', ...marked(s.text, quotes(s.id))),
+          ...translated(s),
         ),
       ),
     ),
@@ -147,7 +151,7 @@ function render({ items, sources, warnings, leftOut }) {
     parts.push(el('details', 'fold', el('summary', '', `Resolved on earlier nights (${closed.length})`), board(closed)));
   }
   if (leftOut.length) {
-    const unused = leftOut.map((l) => el('blockquote', '', l.text));
+    const unused = leftOut.map((l) => el('div', '', el('blockquote', '', l.text), ...translated(l)));
     parts.push(el('details', 'fold', el('summary', '', `Not used: greetings and notes about the log (${unused.length})`), ...unused));
   }
   $('result').replaceChildren(...parts);

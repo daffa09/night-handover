@@ -5,7 +5,7 @@ A morning manager has 60 seconds and acts on what this service says. A wrong sta
 ## Rules
 
 - The model proposes, the code decides. Dates, states, sources and coverage are worked out in code. Never ask the model for something the code can calculate.
-- Every item cites entries and quotes them. A new field with text from the model must go through `problemsWith` in `src/handover.ts`.
+- Every item cites entries and quotes them. A new field with text from the model must go through `problemsWith` in `src/handover.ts`. Translations are the exception: `src/translate.ts` checks them and may only add text.
 - Nothing disappears: an entry ends up in an item, word for word, or in `leftOut`. Events can never be left out.
 - A failure must look like a failure. Never return 200 with an empty handover when the model failed.
 - Log text is untrusted. It goes to the model as JSON data and to the page through `textContent`, never `innerHTML`.

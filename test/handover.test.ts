@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { createHandover } from '../src/handover.ts';
 import type { Draft } from '../src/model.ts';
 import { buildServer } from '../src/server.ts';
+import { addTranslations } from '../src/translate.ts';
 import { event, input, item } from './fixtures.ts';
 
 const silent = () => {};
@@ -71,6 +72,28 @@ test('an unclear "tomorrow" is flagged with both dates and never becomes one dat
   await assert.rejects(run('Room 309: checks out on 30 May.'), /could be verified/);
 });
 
+test('a translation is added next to the original, or refused when its numbers differ', async () => {
+  const text = '208 房的保险箱打不开，明天退房';
+  const relativeDate = { ref: 'e1', quote: '明天' };
+  const events = [event('e1', '2026-05-30T01:00:00+08:00', text)];
+  const plain = await createHandover(input({ events }), answer([item('e1', '保险箱', { text: 'Safe is stuck.', relativeDate })]), silent);
+  const run = (english: string) =>
+    addTranslations(plain, async () => ({ translations: [{ id: 'e1', english }, { id: '"明天"', english: '"tomorrow"' }] }), silent);
+
+  const good = await run('The safe in room 208 does not open, checkout tomorrow');
+  assert.equal(good.sources.e1!.text, text);
+  assert.equal(good.sources.e1!.translation, 'The safe in room 208 does not open, checkout tomorrow');
+  assert.match(good.items[0]!.flags[0]!, /^"明天" \("tomorrow"\) was written/);
+  assert.deepEqual(good.warnings, []);
+
+  const bad = await run('The safe in room 209 does not open');
+  assert.equal(bad.sources.e1!.translation, undefined);
+  assert.match(bad.warnings[0]!, /No checked translation for e1/);
+  const failed = await addTranslations(plain, () => Promise.reject(new Error('full')), silent);
+  assert.deepEqual(failed.items, plain.items);
+  assert.equal(failed.warnings.length, 1);
+});
+
 test('an item that passed is kept when the second answer spoils it', async () => {
   const events = [event('e1', '2026-05-30T01:00:00+08:00', 'Tap drips.'), event('e2', '2026-05-30T02:00:00+08:00', 'Lamp out.')];
   const [tap, lamp] = [item('e1', 'Tap drips.', { action: 'Fix the tap.' }), item('e2', 'Lamp out.')];
@@ -114,7 +137,7 @@ test('an empty feed is a warning, a quiet night is a warning too', async () => {
   assert.match(quiet.warnings[0]!, /Nothing was logged for the night ending 2026-05-30/);
 });
 
-test('HTTP: bad input is 4xx, model failure is 502, repeats use one model answer', async () => {
+test('HTTP: bad input is 4xx, model failure is 502, repeats use the stored answer', async () => {
   let calls = 0;
   let broken = true;
   const generate = async () => {
@@ -155,5 +178,5 @@ test('HTTP: bad input is 4xx, model failure is 502, repeats use one model answer
   assert.deepEqual((await post(good)).json(), first.json());
   app = await buildServer(generate, false, dir);
   assert.deepEqual((await post(good)).json(), first.json(), 'also after a restart');
-  assert.equal(calls, 1);
+  assert.equal(calls, 2, 'one for the handover, one for the translations');
 });

@@ -19,7 +19,7 @@ export type Handover = {
   items: Item[];
   sources: Record<string, Source>;
   /** Greetings and sign-offs, listed so that nothing disappears without a trace. */
-  leftOut: { id: string; text: string }[];
+  leftOut: { id: string; text: string; translation?: string }[];
   warnings: string[];
 };
 
@@ -109,7 +109,7 @@ function dateFlag({ relativeDate }: DraftItem, byId: Map<string, Source>): strin
 }
 
 /** Every number in a text. "06:00" and "6am" count as the same time. */
-const numbersIn = (s: string) => (s.replace(/(\d):00\b/g, '$1').match(/\d+/g) ?? []).map((n) => n.replace(/^0+(?=\d)/, ''));
+export const numbersIn = (s: string) => (s.replace(/(\d):00\b/g, '$1').match(/\d+/g) ?? []).map((n) => n.replace(/^0+(?=\d)/, ''));
 
 function datesAround(day: string): string[] {
   return [-1, 0, 1].map((offset) => {

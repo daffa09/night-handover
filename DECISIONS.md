@@ -2,7 +2,7 @@
 
 Start: 28 Dec 2026, 14:25 WIB. Stop: 15:08 WIB, with a 3-minute pause at 14:44 to wait for the API key. I read the brief and the log before the clock started.
 
-I came back at 15:12 for about 10 minutes to redesign the page. The first version was a plain list, and its date picker could show one morning while the list below still showed another. I used the new page and found that it flickered when I switched mornings, because each switch cleared the cards for a moment. Fixing that and a few unclear labels took until about 15:30. The handover logic did not change after 15:08.
+I came back at 15:12 for about 10 minutes to redesign the page. The first version was a plain list, and its date picker could show one morning while the list below still showed another. I used the new page and found that it flickered when I switched mornings, because each switch cleared the cards for a moment. Fixing that and a few unclear labels took until about 15:30. From 15:59 to about 16:10 I added English translations of the Chinese entries. The prompt and the checks for the handover itself did not change after 15:08.
 
 ## What I built, and what I skipped
 
@@ -48,9 +48,12 @@ A rejected answer goes back once with the reasons. If an item still fails, the m
 
 **Ambiguous dates** are flagged with both options. Room 309 "checks out tomorrow morning", written at 00:45 on 30 May, can mean 30 or 31 May. The model only copies the words, and the code works out the two dates. This moved out of the model after a run wrote "checkout on 30 May" next to its own flag that the date was unclear.
 
+**Other languages.** A manager who cannot read Chinese cannot check a Chinese quote. A second, short model call adds an English version under the original text and is labelled as a machine translation. It runs after the handover is checked and can only add text, so it cannot change an item. The code refuses a translation with other numbers than the entry. If none passes, the handover still arrives, with a warning. I first asked for translations in the main prompt. In that run a fallback model put four matters of 29 May under `act` instead of one, so I moved them to their own call.
+
 ## What the checks do not catch
 
 - **Wrong meaning with the right words.** "The manager approved SGD 500" passes when the entry says "no manager approval" and contains the same number and a valid quote. For that reason each card opens the original entries with the quote marked.
+- **A wrong translation** with the right numbers passes. The original stays above it.
 - **Names** are found by their capital letter, so a wrong name at the start of a sentence, in lower case or in a script without capitals passes.
 - **Priority** is the model's judgement. Two runs can place a borderline matter, such as the 05:30 checkout of room 220, under `act` or `pending`. The stored answer hides this for repeated requests. The code only stops two cases: a settled matter is always `fyi`, and one open since an earlier night never is.
 - **Headings** need an English month name or an ISO date. Free text under any other heading is treated as undated, stays visible and gets a warning.

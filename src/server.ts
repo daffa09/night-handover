@@ -6,8 +6,9 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify from 'fastify';
 import { z } from 'zod';
 import { createHandover, type Handover } from './handover.ts';
-import { type Generate, gemini, ModelError } from './model.ts';
+import { type Generate, gemini, type Log, ModelError } from './model.ts';
 import { collectSources, Input, shiftOf } from './sources.ts';
+import { addTranslations } from './translate.ts';
 
 const file = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const page = file('public/index.html');
@@ -67,7 +68,8 @@ export async function buildServer(generate: Generate = gemini, logger = true, ca
     const stored = await read(key);
     let handover = running.get(key);
     if (!stored && !handover) {
-      handover = createHandover(input, generate, (message, details) => log.info(details, message));
+      const note: Log = (message, details) => log.info(details, message);
+      handover = createHandover(input, generate, note).then((h) => addTranslations(h, generate, note));
       running.set(key, handover);
       const done = () => running.delete(key);
       handover.then((h) => writeFile(saved(key), JSON.stringify(h))).then(done, (e: Error) => {
