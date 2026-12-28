@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<title>Night handover</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #f6f5f1; --card: #fff; --ink: #1d2327; --soft: #59636b; --line: #dcdad2;
+    --act: #a8261b; --pending: #7a5200; --fyi: #3c5a6b; --mark: #ffe9a8; --button: #1f4e5f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #14181b; --card: #1d2327; --ink: #eceae4; --soft: #a9b3ba; --line: #363f45;
+      --act: #ff9c90; --pending: #f0c069; --fyi: #9cc3d6; --mark: #5c4a12; --button: #2b6a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; }
+  h1 { font-size: 1.5rem; line-height: 1.2; margin: 0; }
+  header p { margin: 4px 0 0; color: var(--soft); }
+  form { display: flex; gap: 8px; align-items: end; }
+  label { display: grid; gap: 4px; font-size: .875rem; color: var(--soft); }
+  select, button { font: inherit; min-height: 44px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  button { background: var(--button); border-color: var(--button); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 3px solid var(--fyi); outline-offset: 2px; }
+  #status { margin: 20px 0 0; }
+  #status:empty { display: none; }
+  .notice { border-left: 4px solid var(--pending); background: var(--card); padding: 12px 16px; margin: 20px 0 0; }
+  .notice.error { border-color: var(--act); }
+  .notice p { margin: 0 0 8px; }
+  .notice p:last-child { margin: 0; }
+  .tally { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 20px 0 0; font-weight: 600; }
+  h2 { font-size: 1.125rem; margin: 28px 0 8px; }
+  .act { color: var(--act); } .pending { color: var(--pending); } .fyi { color: var(--fyi); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li.item { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .item p { margin: 0 0 6px; }
+  .text { font-weight: 600; }
+  .state { font-size: .875rem; color: var(--soft); }
+  .flag { color: var(--pending); font-size: .9375rem; }
+  summary { cursor: pointer; min-height: 32px; padding: 4px 0; color: var(--fyi); font-size: .9375rem; }
+  blockquote { margin: 8px 0 0; padding: 8px 12px; border-left: 3px solid var(--line); white-space: pre-wrap; font-size: .9375rem; }
+  blockquote small { display: block; color: var(--soft); white-space: normal; }
+  mark { background: var(--mark); color: inherit; }
+  .closed { margin-top: 28px; }
+  .closed > summary { font-size: 1.0625rem; font-weight: 600; min-height: 44px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Night handover</h1>
+      <p id="hotel"></p>
+    </div>
+    <form id="form">
+      <label for="morning">Handover morning
+        <select id="morning" disabled></select>
+      </label>
+      <button id="go" disabled>Show</button>
+    </form>
+  </header>
+  <div id="status" role="status"></div>
+  <div id="result"></div>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

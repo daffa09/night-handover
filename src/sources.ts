@@ -58,7 +58,7 @@ export function headingShift(heading: string, morningDate: string): string | nul
   const near = Date.parse(morningDate);
   const dates: number[] = [];
   const month = `(${MONTHS.join('|')})[a-z]*`;
-  const pattern = new RegExp(`\\d{4}-\\d\\d-\\d\\d|(\\d{1,2})(?:st|nd|rd|th)?\\s+${month}|${month}\\s+(\\d{1,2})\\b`, 'gi');
+  const pattern = new RegExp(`\\d{4}-\\d\\d-\\d\\d|(\\d{1,2})(?:st|nd|rd|th)?\\s+${month}|${month}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'gi');
   for (const m of heading.matchAll(pattern)) {
     const name = m[2] ?? m[3];
     if (!name) {
