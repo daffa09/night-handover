@@ -57,8 +57,9 @@ export function problemsWith(item: DraftItem, byId: Map<string, Source>, timezon
     }
   }
 
+  // The day after an entry is allowed too: "tomorrow" written at 00:45 can mean either date.
   const facts = cited
-    .flatMap((s) => [s.text, s.room, s.guest, localTime(s, timezone), s.shift && longDate(s.shift)])
+    .flatMap((s) => [s.id, s.text, s.room && `room ${s.room}`, s.guest, localTime(s, timezone), ...(s.shift ? datesAround(s.shift) : [])])
     .join(' ')
     .toLowerCase();
   const numbers = new Set(numbersIn(facts));
@@ -70,6 +71,10 @@ export function problemsWith(item: DraftItem, byId: Map<string, Source>, timezon
     for (const [, name] of line.matchAll(/[\p{Ll}\d,)]\s+(\p{Lu}\p{Ll}{2,})/gu)) {
       if (!facts.includes(name!.toLowerCase())) problems.push(`"${name}" in "${line}" is not in the cited entries`);
     }
+    for (const gender of [/\b(he|his|him)\b/i, /\b(she|hers?)\b/i]) {
+      const word = line.match(gender)?.[0];
+      if (word && !gender.test(facts)) problems.push(`"${word}" in "${line}" assumes a gender; write "the guest"`);
+    }
     const unquoted = line.replace(/["“][^"”]*["”]/g, '');
     const relative = unquoted.match(/\b(today|tonight|tomorrow|yesterday|last night)\b/i);
     if (relative) problems.push(`"${relative[0]}" in "${line}" has no fixed date; name the date or quote the entry`);
@@ -77,9 +82,16 @@ export function problemsWith(item: DraftItem, byId: Map<string, Source>, timezon
   return problems;
 }
 
-const numbersIn = (s: string) => (s.match(/\d+/g) ?? []).map((n) => n.replace(/^0+(?=\d)/, ''));
-const longDate = (day: string) =>
-  new Date(day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+/** Every number in a text. "06:00" and "6am" count as the same time. */
+const numbersIn = (s: string) => (s.replace(/(\d):00\b/g, '$1').match(/\d+/g) ?? []).map((n) => n.replace(/^0+(?=\d)/, ''));
+
+function datesAround(day: string): string[] {
+  return [-1, 0, 1].map((offset) => {
+    const date = new Date(Date.parse(day) + offset * 86_400_000);
+    const long = date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+    return `${long} ${date.toISOString().slice(0, 10)}`;
+  });
+}
 
 /** Checks the whole answer: which items pass, which fail and which entries nobody mentioned. */
 function review(draft: Draft, sources: Source[], timezone: string) {
@@ -133,8 +145,6 @@ export async function createHandover(input: Input, generate: Generate, log: Log)
   if (!sources.some((s) => s.shift === morningDate)) {
     warnings.push(`Nothing was logged for the night ending ${morningDate}; verify the feed. Items below are from earlier nights.`);
   }
-  const undated = sources.filter((s) => s.shift === null).map((s) => s.id);
-  if (undated.length) warnings.push(`No date found for ${undated.join(', ')}; check which night they belong to.`);
 
   let result: ReturnType<typeof review> | undefined;
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -145,10 +155,18 @@ export async function createHandover(input: Input, generate: Generate, log: Log)
     }
     const next = review(parsed.data, sources, hotel.timezone);
     log('model answer checked', { attempt, accepted: next.good.length, problems: next.problems });
-    if (!result || next.missing.length <= result.missing.length) result = next;
+    // An item that passed the first time is kept when the second answer spoiled it.
+    const lost = new Set(next.missing.map((s) => s.id));
+    const kept = result?.good.filter((i) => i.evidence.every((e) => lost.has(e.ref))) ?? [];
+    const found = new Set(kept.flatMap((i) => i.evidence.map((e) => e.ref)));
+    result = { ...next, good: [...next.good, ...kept], missing: next.missing.filter((s) => !found.has(s.id)) };
     if (next.problems.length === 0) break;
   }
   if (!result?.good.length) throw new ModelError('The language model gave no answer that could be verified');
+
+  const { leftOut } = result;
+  const undated = sources.filter((s) => s.shift === null && !leftOut.includes(s)).map((s) => s.id);
+  if (undated.length) warnings.push(`No date found for ${undated.join(', ')}; check which night they belong to.`);
 
   const byId = new Map(sources.map((s) => [s.id, s]));
   const items = result.good.map((d): Item => {
@@ -177,7 +195,7 @@ export async function createHandover(input: Input, generate: Generate, log: Log)
     morningDate,
     items,
     sources: Object.fromEntries(sources.filter((s) => referenced.has(s.id)).map((s) => [s.id, s])),
-    leftOut: result.leftOut.map(({ id, text }) => ({ id, text })),
+    leftOut: leftOut.map(({ id, text }) => ({ id, text })),
     warnings,
   };
 }

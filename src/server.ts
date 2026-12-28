@@ -5,11 +5,14 @@ import Fastify from 'fastify';
 import { z } from 'zod';
 import { createHandover, type Handover } from './handover.ts';
 import { type Generate, gemini, ModelError } from './model.ts';
-import { Input } from './sources.ts';
+import { collectSources, Input, shiftOf } from './sources.ts';
 
 const file = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const page = file('public/index.html');
-const sample = { ...JSON.parse(file('data/events.json')), proseText: file('data/night-logs.md') };
+const { hotel, events } = JSON.parse(file('data/events.json'));
+const sample = { hotel, events, proseText: file('data/night-logs.md') };
+const lastMorning = events.map((e: { timestamp: string }) => shiftOf(e.timestamp, hotel.timezone)).sort().at(-1);
+const mornings = [...new Set(collectSources({ ...sample, morningDate: lastMorning }).sources.map((s) => s.shift))];
 
 export async function buildServer(generate: Generate = gemini, logger = true) {
   const app = Fastify({ logger, bodyLimit: 1_000_000, trustProxy: 'loopback, uniquelocal' });
@@ -39,7 +42,7 @@ export async function buildServer(generate: Generate = gemini, logger = true) {
 
   app.get('/', (_req, reply) => reply.type('text/html; charset=utf-8').send(page));
   app.get('/app.js', (_req, reply) => reply.type('text/javascript; charset=utf-8').send(file('public/app.js')));
-  app.get('/sample', () => sample);
+  app.get('/sample', () => ({ ...sample, mornings: mornings.filter(Boolean).sort() }));
   app.get('/health', () => ({ status: 'ok' }));
 
   app.post('/handover', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
@@ -67,7 +70,7 @@ export async function buildServer(generate: Generate = gemini, logger = true) {
   return app;
 }
 
-if (import.meta.main) {
+if (process.argv[1] === import.meta.filename) {
   const app = await buildServer();
   await app.listen({ port: z.coerce.number().parse(process.env.PORT ?? 3000), host: '0.0.0.0' });
 }
