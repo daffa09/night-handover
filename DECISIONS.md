@@ -2,7 +2,7 @@
 
 Start: 28 Dec 2026, 14:25 WIB. Stop: 15:08 WIB, with a 3-minute pause at 14:44 to wait for the API key. I read the brief and the log before the clock started.
 
-I came back at 15:12 for about 10 minutes to redesign the page. The first version was a plain list, and its date picker could show one morning while the list below still showed another. The handover logic did not change after 15:08.
+I came back at 15:12 for about 10 minutes to redesign the page. The first version was a plain list, and its date picker could show one morning while the list below still showed another. I used the new page and found that it flickered when I switched mornings, because each switch cleared the cards for a moment. Fixing that and a few unclear labels took until about 15:30. The handover logic did not change after 15:08.
 
 ## What I built, and what I skipped
 

@@ -35,7 +35,7 @@ function origin(source) {
 }
 
 function stateText(item, sources) {
-  if (item.state === 'new_tonight') return 'New tonight';
+  if (item.state === 'new_tonight') return 'New overnight';
   if (item.state === 'newly_resolved') return 'Resolved overnight';
   if (item.state === 'resolved_earlier') return 'Resolved earlier';
   const since = item.refs.map((ref) => sources[ref].shift).filter(Boolean).sort()[0];
@@ -57,7 +57,10 @@ function tag(label, item) {
   return node;
 }
 
-const next = (item) => (item.action ? [el('p', 'next', el('b', '', 'Next step'), item.action)] : []);
+function next(item) {
+  if (item.action) return [el('p', 'next', el('b', '', 'Next step'), item.action)];
+  return item.priority === 'fyi' ? [] : [el('p', 'next none', el('b', '', 'Next step'), 'None suggested')];
+}
 const checks = (item) => item.flags.map((f) => el('p', 'check', f));
 
 function openDetail(item, sources) {
@@ -93,12 +96,14 @@ function openDetail(item, sources) {
   $('detail').scrollTop = 0;
 }
 
-function card(item, sources, index) {
+function card(item, sources) {
   const { label, text } = split(item, sources);
   const urgent = item.priority === 'act' && item.state !== 'resolved_earlier';
   const entries = item.refs.length === 1 ? '1 log entry' : `${item.refs.length} log entries`;
-  const unclear = !urgent && item.flags.length ? `, ${item.flags.length} to check` : '';
-  const more = el('button', 'more', `See ${entries}${unclear}`);
+  const more = el('button', 'more', el('span', '', `See ${entries}`));
+  if (!urgent && item.flags.length) {
+    more.append(' ', el('span', 'unclear', item.flags.length === 1 ? '1 thing unclear' : `${item.flags.length} things unclear`));
+  }
   more.onclick = () => openDetail(item, sources);
   const node = el(
     'article',
@@ -109,7 +114,6 @@ function card(item, sources, index) {
     ...(urgent ? checks(item) : []),
     more,
   );
-  node.style.setProperty('--i', index);
   return node;
 }
 
@@ -119,7 +123,7 @@ function headline(title, summary) {
 }
 
 function render({ items, sources, warnings, leftOut }) {
-  const board = (list, className = '') => el('div', `board ${className}`, ...list.map((item, i) => card(item, sources, i)));
+  const board = (list, className = '') => el('div', `board ${className}`, ...list.map((item) => card(item, sources)));
   const closed = items.filter((i) => i.state === 'resolved_earlier');
   const groups = Object.keys(GROUPS).map((key) => [
     key,
@@ -169,21 +173,38 @@ async function getJson(url, options) {
 
 let feed;
 let latest;
+const answers = new Map();
 
-async function show(morningDate) {
-  latest = morningDate;
-  headline(`Reading the log up to ${day(morningDate)}`, 'A morning that was not opened before can take a minute.');
-  $('result').replaceChildren(el('div', 'board act', ...[0, 1, 2].map(() => el('div', 'ghost'))));
-  try {
-    const handover = await getJson('/handover', {
+function load(morningDate) {
+  if (!answers.has(morningDate)) {
+    const answer = getJson('/handover', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...feed, morningDate }),
     });
+    answers.set(morningDate, answer);
+    answer.catch(() => answers.delete(morningDate));
+  }
+  return answers.get(morningDate);
+}
+
+function showLoading(morningDate) {
+  headline(`Reading the log up to ${day(morningDate)}`, 'A morning that was not opened before can take a minute.');
+  $('result').replaceChildren(el('div', 'board act', ...[0, 1, 2].map(() => el('div', 'ghost'))));
+}
+
+async function show(morningDate) {
+  latest = morningDate;
+  // A stored morning answers in well under 300 ms. Swapping to placeholders for that long reads as a flicker.
+  const slow = setTimeout(() => latest === morningDate && showLoading(morningDate), 300);
+  try {
+    const handover = await load(morningDate);
     // Another morning may have been picked while this one was loading.
     if (latest === morningDate) render(handover);
   } catch (e) {
     if (latest === morningDate) fail(e.message, () => show(morningDate));
+  } finally {
+    clearTimeout(slow);
   }
 }
 

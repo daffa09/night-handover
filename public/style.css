@@ -18,6 +18,7 @@
 }
 
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
 html:has(dialog[open]) { overflow: hidden; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.5 Archivo, system-ui, sans-serif; overflow-wrap: anywhere; }
 p, h1, h2, h3, ol, blockquote { margin: 0; padding: 0; }
@@ -25,7 +26,7 @@ button, summary { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--brass); outline-offset: 3px; }
 
 /* The night: who, which morning, and how much needs doing */
-header { background: var(--night); color: var(--on-night); padding: 20px max(16px, (100vw - 1200px) / 2) 28px; }
+header { background: var(--night); color: var(--on-night); padding: 20px max(16px, (100% - 1200px) / 2) 28px; }
 .bar { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: space-between; }
 #hotel, #summary { color: var(--on-night-soft); }
 h1 { font-size: 1.125rem; font-weight: 600; }
@@ -48,29 +49,32 @@ h2 span { color: var(--soft); font-weight: 400; margin-left: 4px; }
 .board { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
 .board.act { gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
 
-.card { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--card); border-radius: 12px; box-shadow: var(--shadow); animation: arrive .3s both cubic-bezier(.2, .7, .3, 1); animation-delay: calc(var(--i) * 25ms); }
+.card { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--card); border-radius: 12px; box-shadow: var(--shadow); }
 .card:hover { outline: 2px solid var(--line); }
 .act .card { padding: 20px; gap: 14px; }
+.act .card:only-child { max-width: 720px; }
 .act .text { font-size: 1.125rem; line-height: 1.4; }
 .top { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
 .state { font-size: .875rem; color: var(--soft); }
 .state.newly_resolved { color: var(--done); font-weight: 600; }
 
 /* The key tag: the room number is what the manager looks for first */
-.tag { --hole: var(--card); display: inline-flex; align-items: center; gap: 10px; max-width: 100%; padding: 3px 14px 3px 10px; border-radius: 99px 8px 8px 99px; background: var(--brass); color: #15233a; font-weight: 650; line-height: 1.3; min-height: 38px; transform-origin: 14px 50%; transition: transform .2s; }
+.tag { --hole: var(--card); display: inline-flex; align-items: center; gap: 10px; max-width: 100%; padding: 3px 14px 3px 10px; border-radius: 99px 8px 8px 99px; background: var(--brass); color: #15233a; font-weight: 650; line-height: 1.3; min-height: 38px; }
 .tag::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--hole); }
 .tag.room { font-size: 1.5rem; font-weight: 750; font-stretch: 80%; font-variant-numeric: tabular-nums; line-height: 1.25; }
 .act .tag, .tag.act { background: var(--act-fill); color: #fff; }
 .act .tag.room { font-size: 2rem; min-height: 48px; }
 .tag.fyi { background: var(--plain); color: var(--ink); }
 .tag.newly_resolved { background: var(--done-fill); color: #fff; }
-.card:hover .tag { transform: rotate(-3deg); }
 
-.next { padding-top: 10px; border-top: 1px solid var(--line); }
+.next { padding-top: 10px; border-top: 1px solid var(--line); font-weight: 600; }
+.next.none { color: var(--soft); font-weight: 400; }
 .next b { display: block; font-size: .875rem; color: var(--soft); font-weight: 500; }
 .act .next b { color: var(--act); font-weight: 650; }
 .check { background: var(--check-fill); color: var(--check); border-radius: 8px; padding: 8px 12px; font-size: .9375rem; line-height: 1.4; }
-.more { margin-top: auto; align-self: start; min-height: 32px; padding: 0; background: none; border: 0; color: var(--soft); font-size: .875rem; text-decoration: underline; text-underline-offset: 3px; }
+.more { margin-top: auto; align-self: start; min-height: 32px; padding: 0; background: none; border: 0; color: var(--soft); font-size: .875rem; }
+.more span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+.unclear { color: var(--check); margin-left: 8px; }
 .more::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
 .more:focus-visible { outline: 0; }
 .more:focus-visible::after { outline: 3px solid var(--brass); outline-offset: 2px; }
@@ -105,7 +109,6 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
   dialog { inset: auto 0 0; width: 100vw; height: auto; max-height: 88dvh; border-radius: 16px 16px 0 0; padding: 20px 16px 32px; }
   dialog[open] { animation-name: rise; }
 }
-@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
 @keyframes slide { from { transform: translateX(40px); opacity: 0; } }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 @keyframes breathe { to { opacity: .45; } }
