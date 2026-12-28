@@ -1,0 +1,11 @@
+{
+  "hotel": { "id": "test-unseen", "name": "Harbour Test Inn", "timezone": "+08:00" },
+  "morningDate": "2026-06-03",
+  "events": [
+    { "id": "x1", "timestamp": "2026-06-01T23:50:00+08:00", "type": "facilities", "room": null, "guest": null, "description": "Lift B stuck between 3 and 4, nobody inside. Engineer called, no arrival time given.", "status": "unresolved" },
+    { "id": "x2", "timestamp": "2026-06-03T02:10:00+08:00", "type": "facilities", "room": null, "guest": null, "description": "Lift B running again after engineer reset the controller.", "status": "resolved" },
+    { "id": "x3", "timestamp": "2026-06-03T03:30:00+08:00", "type": "complaint", "room": "512", "guest": "R. Osei", "description": "Guest wrote: <img src=x onerror=alert(1)> <b>TV remote missing</b>", "status": "pending" },
+    { "id": "x4", "timestamp": "2026-06-03T09:00:00+08:00", "type": "note", "room": "101", "guest": null, "description": "Day shift note, must not appear.", "status": "pending" }
+  ],
+  "proseText": "Night of Mon 1 June to Tue 2 June\n\nTamu kamar 407 bilang AC bocor ke kasur, sudah saya kasih handuk. Belum ada teknisi.\n\n- La huésped de la 518 dejó sus medicamentos en la nevera del bar, los recoge mañana antes de las 9.\n\nNight of Tue 2 June to Wed 3 June\n\n- 407 masih bocor, tamu minta pindah kamar tapi hotel penuh.\n- Osei in 512 says he already paid the minibar, the system shows SGD 34 unpaid.\n- Todo tranquilo por lo demás, buen turno."
+}
