@@ -1,6 +1,6 @@
 # Decisions
 
-Start: 28 Dec 2026, 14:25 WIB. Stop: 15:08 WIB, with a 3-minute pause at 14:44 to wait for the API key. I read the brief and the log before the clock started, and picked the hosting then.
+Start: 28 Dec 2026, 14:25 WIB. Stop: 15:08 WIB, with a 3-minute pause at 14:44 to wait for the API key. I read the brief and the log before the clock started.
 
 ## What I built, and what I skipped
 
@@ -54,7 +54,7 @@ A rejected answer goes back once with the reasons. If an item still fails, the m
 - **Headings** need an English month name or an ISO date. Free text under any other heading is treated as undated, stays visible and gets a warning.
 - **Size.** The whole log goes into one prompt. Months of history need a store of open matters instead.
 - **Speed and uptime.** A new input takes 10 to 90 seconds. The free tier often answers "model is full", so the service tries three models, twice. When all are full you get a 502 and can retry. A fallback model can word or rank a handover differently.
-- **Many hotels.** One key, one container and a limit of 60 requests a minute per address are enough for a review. Hundreds of hotels need a paid key, a queue that prepares each handover before 07:00, and an alert when one fails.
+- **Many hotels.** One key, one container and a limit of 20 handovers a minute per address are enough for a review. Hundreds of hotels need a paid key, a queue that prepares each handover before 07:00, and an alert when one fails.
 - **Privacy.** The API key is on Google's free tier, which may use the input for training. That is fine for this data and wrong for real guests.
 
 ## Where AI helped
