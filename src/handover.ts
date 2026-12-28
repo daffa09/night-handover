@@ -1,4 +1,4 @@
-import { buildPrompt, Draft, type Generate, localTime, ModelError } from './model.ts';
+import { buildPrompt, Draft, type Generate, type Log, localTime, ModelError, shortDate } from './model.ts';
 import { collectSources, type Input, type Source } from './sources.ts';
 
 type State = 'still_open' | 'newly_resolved' | 'new_tonight' | 'resolved_earlier';
@@ -23,10 +23,10 @@ export type Handover = {
   warnings: string[];
 };
 
-export type Log = (message: string, details: object) => void;
-
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 const flagsOf = (i: DraftItem) => (i.contradiction ? [i.contradiction, ...i.flags] : i.flags);
+/** "I assume it sorted itself out" settles nothing. */
+const closingRef = ({ resolution }: DraftItem) => (resolution && !resolution.assumed ? resolution.ref : undefined);
 const isOpen = (s: Source) => s.status !== 'resolved';
 
 /** The dates decide the state, so the model cannot get it wrong. */
@@ -50,15 +50,26 @@ export function problemsWith(item: DraftItem, byId: Map<string, Source>, timezon
   }
 
   const cited = [...new Set(item.evidence.map((e) => byId.get(e.ref)!))];
-  if (item.resolvedBy) {
-    const closing = cited.find((s) => s.id === item.resolvedBy);
-    if (!closing) problems.push(`resolvedBy ${item.resolvedBy} is not in evidence`);
+  const closedBy = closingRef(item);
+  if (closedBy) {
+    const closing = cited.find((s) => s.id === closedBy);
+    if (!closing) problems.push(`the resolution ${closedBy} is not in evidence`);
     else if (closing.kind === 'event' && isOpen(closing)) {
       problems.push(`${closing.id} has status "${closing.status}", it cannot settle the matter`);
     }
   }
 
   // The day after an entry is allowed too: "tomorrow" written at 00:45 can mean either date.
+  const unclear = item.relativeDate && byId.get(item.relativeDate.ref);
+  if (item.relativeDate && !(unclear && cited.includes(unclear) && unclear.text.includes(item.relativeDate.quote))) {
+    problems.push(`relativeDate "${item.relativeDate.quote}" is not in a cited entry`);
+  } else if (unclear?.shift) {
+    for (const line of [item.text, item.action ?? '']) {
+      const chosen = possibleDates(unclear.shift).find((d) => line.replace(/night ending [\w, ]*?\d+ \w+/gi, '').includes(d));
+      if (chosen) problems.push(`"${line}" names ${chosen}, but "${item.relativeDate!.quote}" can mean two dates; leave the date out`);
+    }
+  }
+
   const facts = cited
     .flatMap((s) => ['room', s.id, s.text, s.room, s.guest, localTime(s, timezone), ...(s.shift ? datesAround(s.shift) : [])])
     .join(' ')
@@ -69,7 +80,8 @@ export function problemsWith(item: DraftItem, byId: Map<string, Source>, timezon
       if (!numbers.has(n)) problems.push(`the number ${n} in "${line}" is not in the cited entries`);
     }
     // Capitalised words inside a sentence are names, days or brands. They must come from the log.
-    for (const [, name] of line.matchAll(/[\p{Ll}\d,)]\s+(\p{Lu}\p{Ll}{2,})/gu)) {
+    // The label in front of the colon is a place in the model's own words, such as "Front Desk:".
+    for (const [, name] of line.replace(/^[^:\d]{1,40}:/, '').matchAll(/[\p{Ll}\d,)]\s+(\p{Lu}\p{Ll}{2,})/gu)) {
       if (!facts.includes(name!.toLowerCase())) problems.push(`"${name}" in "${line}" is not in the cited entries`);
     }
     for (const gender of [/\b(he|his|him)\b/i, /\b(she|hers?)\b/i]) {
@@ -81,6 +93,19 @@ export function problemsWith(item: DraftItem, byId: Map<string, Source>, timezon
     if (relative) problems.push(`"${relative[0]}" in "${line}" has no fixed date; name the date or quote the entry`);
   }
   return problems;
+}
+
+/** "Tomorrow" in a night log is the morning that ends the shift, or the day after it. Gives "30 May" and "31 May". */
+const possibleDates = (shift: string) =>
+  [0, 1].map((offset) =>
+    new Date(Date.parse(shift) + offset * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+  );
+
+function dateFlag({ relativeDate }: DraftItem, byId: Map<string, Source>): string[] {
+  const shift = relativeDate && byId.get(relativeDate.ref)?.shift;
+  if (!shift) return [];
+  const written = `"${relativeDate.quote}" was written during the night ending ${shortDate(shift)}`;
+  return [`${written}. It can mean ${possibleDates(shift).join(' or ')}; confirm the date.`];
 }
 
 /** Every number in a text. "06:00" and "6am" count as the same time. */
@@ -100,7 +125,8 @@ function review(draft: Draft, sources: Source[], timezone: string) {
   const checked = draft.items.map((item) => ({ item, problems: problemsWith(item, byId, timezone) }));
   const good = checked.filter((c) => c.problems.length === 0).map((c) => c.item);
   // Only free text can be small talk. An event the model wants to drop counts as missing.
-  const leftOut = sources.filter((s) => s.kind === 'prose' && draft.notOperational.includes(s.id));
+  const smallTalk = new Set(draft.smallTalk.filter((t) => !t.mentionsProblem).map((t) => t.ref));
+  const leftOut = sources.filter((s) => s.kind === 'prose' && smallTalk.has(s.id));
   const used = new Set([...good.flatMap((i) => i.evidence.map((e) => e.ref)), ...leftOut.map((s) => s.id)]);
   const missing = sources.filter((s) => !used.has(s.id));
   const mentioned = new Set(checked.flatMap((c) => c.item.evidence.map((e) => e.ref)));
@@ -149,7 +175,7 @@ export async function createHandover(input: Input, generate: Generate, log: Log)
 
   let result: ReturnType<typeof review> | undefined;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const parsed = Draft.safeParse(await generate(buildPrompt(sources, morningDate, hotel.timezone, result?.problems)));
+    const parsed = Draft.safeParse(await generate(buildPrompt(sources, morningDate, hotel.timezone, result?.problems), log));
     if (!parsed.success) {
       log('model answer has the wrong shape', { attempt, issues: parsed.error.issues.slice(0, 5) });
       continue;
@@ -172,14 +198,17 @@ export async function createHandover(input: Input, generate: Generate, log: Log)
   const byId = new Map(sources.map((s) => [s.id, s]));
   const items = result.good.map((d): Item => {
     const refs = [...new Set(d.evidence.map((e) => e.ref))];
+    const state = stateOf(refs.map((r) => byId.get(r)!), byId.get(closingRef(d) ?? ''), morningDate);
+    // Settled matters need nothing. A matter that is open since an earlier night is never just "good to know".
+    const priority = closingRef(d) ? 'fyi' : state === 'still_open' && d.priority === 'fyi' ? 'pending' : d.priority;
     return {
       text: d.text,
       action: d.action,
-      priority: d.resolvedBy ? 'fyi' : d.priority,
-      state: stateOf(refs.map((r) => byId.get(r)!), byId.get(d.resolvedBy ?? ''), morningDate),
+      priority,
+      state,
       refs,
       evidence: d.evidence,
-      flags: flagsOf(d),
+      flags: [...dateFlag(d, byId), ...flagsOf(d)],
     };
   });
   if (result.missing.length) {
