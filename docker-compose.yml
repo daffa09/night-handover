@@ -1,6 +1,5 @@
 services:
   handover:
-    build: .
     image: daffa09/night-handover:${VERSION:-latest}
     restart: unless-stopped
     env_file: .env
