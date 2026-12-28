@@ -1,6 +1,6 @@
 # Decisions
 
-Start: 28 Dec 2026, 14:25 WIB. Stop: TODO.
+Start: 28 Dec 2026, 14:25 WIB. Stop: 15:08 WIB, with a 3-minute pause at 14:44 to wait for the API key. I read the brief and the log before the clock started, and picked the hosting then.
 
 ## What I built, and what I skipped
 
@@ -44,7 +44,7 @@ A rejected answer goes back once with the reasons. If an item still fails, the m
 
 **Contradictions** have their own field, so the model has to look for them. Room 205 is in-house in the system and empty on the rounds: the item gives both versions. **Missing facts** become flags, such as the breakfast complaint without a room.
 
-**Ambiguous dates** are flagged with both options. Room 309 "checks out tomorrow morning", written at 00:45 on 30 May, can mean 30 or 31 May. The model only copies the words, and the code works out the two dates. I moved this out of the model after a run wrote "checkout on 30 May" next to its own flag that the date was unclear.
+**Ambiguous dates** are flagged with both options. Room 309 "checks out tomorrow morning", written at 00:45 on 30 May, can mean 30 or 31 May. The model only copies the words, and the code works out the two dates. This moved out of the model after a run wrote "checkout on 30 May" next to its own flag that the date was unclear.
 
 ## What the checks do not catch
 
@@ -53,22 +53,23 @@ A rejected answer goes back once with the reasons. If an item still fails, the m
 - **Priority** is the model's judgement. Two runs can place a borderline matter, such as the 05:30 checkout of room 220, under `act` or `pending`. The stored answer hides this for repeated requests. The code only stops two cases: a settled matter is always `fyi`, and one open since an earlier night never is.
 - **Headings** need an English month name or an ISO date. Free text under any other heading is treated as undated, stays visible and gets a warning.
 - **Size.** The whole log goes into one prompt. Months of history need a store of open matters instead.
-- **Speed and uptime.** A new input takes 15 to 60 seconds. The free tier often answers "model is full", so the service tries three models, twice. When all are full you get a 502 and can retry. The models differ in quality; 3.6 Flash was the best of the three.
+- **Speed and uptime.** A new input takes 10 to 90 seconds. The free tier often answers "model is full", so the service tries three models, twice. When all are full you get a 502 and can retry. A fallback model can word or rank a handover differently.
+- **Many hotels.** One key, one container and a limit of 60 requests a minute per address are enough for a review. Hundreds of hotels need a paid key, a queue that prepares each handover before 07:00, and an alert when one fails.
 - **Privacy.** The API key is on Google's free tier, which may use the input for training. That is fine for this data and wrong for real guests.
 
 ## Where AI helped
 
-I used Claude Code. It wrote most of the code and the tests from my decisions, and it read the log for traps faster than I could. I chose the scope, the stack, the hosting and what to leave out.
+I worked through Claude Code. It wrote the code, the tests and the first draft of this file, proposed the stack and the design, ran the checks and did the deployment. I set the direction: solve the main problem, keep the result easy to read, do not over-engineer. I also chose the hosting and the free API key. It helped most with reading the log for traps, such as the Chinese note and the two versions of room 205.
 
-**One thing I checked.** The first version of the fact check was AI-written and its unit tests passed. I ran it on the supplied log and compared the rejected items with the entries. It had accepted 7 items for 30 May and 5 for 29 May, and nearly every rejection was wrong: it compared `2026-05-28` with "28 May" and called the 5 an invented number. The fix is commit `fix: accept the real dates of an entry and reject guessed gender`. After it, and a clearer prompt, both mornings passed on the first answer, with 24 and 18 items. `node --env-file=.env test/eval.ts` repeats the check.
+**One claim that did not hold.** The first version of the fact check was AI-written and its unit tests passed. A run on the supplied log, with each rejected item compared to its entries, showed the problem. The check had accepted 7 items for 30 May and 5 for 29 May, and nearly every rejection was wrong: it compared `2026-05-28` with "28 May" and called the 5 an invented number. The fix is commit `fix: accept the real dates of an entry and reject guessed gender`. After it, and a clearer prompt, both mornings passed on the first answer, with 24 and 18 items. `node --env-file=.env test/eval.ts` repeats the check.
 
 ## Hours 3 to 6
 
 1. A second model call that reads each item next to its quotes and answers one question: does the quote say this? That covers the first gap above.
-2. A scored set of logs with expected matters, states and flags, run on each prompt change. Today I read the output by hand.
+2. A scored set of logs with expected matters, states and flags, run on each prompt change. Today the only check on quality is reading the output next to the log.
 3. Stored matters per hotel, so a night adds to yesterday's list instead of reading the full history again.
 4. A "done" button for the manager, which gives the next night a real closing entry.
 
 ## One surprise
 
-The hardest rule was the word "tomorrow". On a night shift it changes meaning at midnight, and the log uses it in English and Chinese. I expected the room 214 note, which tries to give orders to this tool, to be the difficult entry. It only needed the rule that no entry can disappear.
+The hardest rule was the word "tomorrow". On a night shift it changes meaning at midnight, and the log uses it in English and Chinese. The room 214 note, which tries to give orders to this tool, looked like the difficult entry. It only needed the rule that no entry can disappear.
