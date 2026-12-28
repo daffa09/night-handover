@@ -1,0 +1,14 @@
+services:
+  handover:
+    build: .
+    image: daffa09/night-handover:${VERSION:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 3000
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3050}:3000"
+    mem_limit: 192m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
