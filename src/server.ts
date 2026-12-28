@@ -11,6 +11,7 @@ import { collectSources, Input, shiftOf } from './sources.ts';
 
 const file = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const page = file('public/index.html');
+const font = readFileSync(new URL('../public/archivo.woff2', import.meta.url));
 const { hotel, events } = JSON.parse(file('data/events.json'));
 const sample = { hotel, events, proseText: file('data/night-logs.md') };
 const lastMorning = events.map((e: { timestamp: string }) => shiftOf(e.timestamp, hotel.timezone)).sort().at(-1);
@@ -31,7 +32,7 @@ export async function buildServer(generate: Generate = gemini, logger = true, ca
   app.addHook('onSend', async (_req, reply) => {
     reply.header(
       'content-security-policy',
-      "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "default-src 'none'; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     );
     reply.header('x-content-type-options', 'nosniff');
   });
@@ -48,6 +49,8 @@ export async function buildServer(generate: Generate = gemini, logger = true, ca
 
   app.get('/', (_req, reply) => reply.type('text/html; charset=utf-8').send(page));
   app.get('/app.js', (_req, reply) => reply.type('text/javascript; charset=utf-8').send(file('public/app.js')));
+  app.get('/style.css', (_req, reply) => reply.type('text/css; charset=utf-8').send(file('public/style.css')));
+  app.get('/archivo.woff2', (_req, reply) => reply.type('font/woff2').header('cache-control', 'max-age=604800').send(font));
   app.get('/sample', () => ({ ...sample, mornings: mornings.filter(Boolean).sort() }));
   app.get('/health', () => ({ status: 'ok' }));
 

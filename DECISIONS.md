@@ -2,6 +2,8 @@
 
 Start: 28 Dec 2026, 14:25 WIB. Stop: 15:08 WIB, with a 3-minute pause at 14:44 to wait for the API key. I read the brief and the log before the clock started.
 
+I came back at 15:12 for about 10 minutes to redesign the page. The first version was a plain list, and its date picker could show one morning while the list below still showed another. The handover logic did not change after 15:08.
+
 ## What I built, and what I skipped
 
 One Node service with one page. You send it a hotel's log and a morning, and it returns what the manager must act on, what is pending and what is good to know.
@@ -10,7 +12,7 @@ I spent the time on one question: can the manager trust each line? So I skipped:
 
 - **A database.** The feed arrives with each request. The only thing on disk is the finished handover of an input, so the same request gives the same answer.
 - **Login.** The sample data is fictional. A real hotel log needs one before it goes near this service.
-- **React and a build step.** The page has one select, one list and one error state.
+- **React and a build step.** The page is one HTML file, one stylesheet and one script. It shows one screen and one detail panel.
 - **Upload in the page.** It shows the supplied log. Send other logs with `curl`.
 
 ## Following a matter across nights
@@ -48,7 +50,7 @@ A rejected answer goes back once with the reasons. If an item still fails, the m
 
 ## What the checks do not catch
 
-- **Wrong meaning with the right words.** "The manager approved SGD 500" passes when the entry says "no manager approval" and contains the same number and a valid quote. The quote sits under the item for that reason.
+- **Wrong meaning with the right words.** "The manager approved SGD 500" passes when the entry says "no manager approval" and contains the same number and a valid quote. For that reason each card opens the original entries with the quote marked.
 - **Names** are found by their capital letter, so a wrong name at the start of a sentence, in lower case or in a script without capitals passes.
 - **Priority** is the model's judgement. Two runs can place a borderline matter, such as the 05:30 checkout of room 220, under `act` or `pending`. The stored answer hides this for repeated requests. The code only stops two cases: a settled matter is always `fyi`, and one open since an earlier night never is.
 - **Headings** need an English month name or an ISO date. Free text under any other heading is treated as undated, stays visible and gets a warning.
@@ -59,7 +61,7 @@ A rejected answer goes back once with the reasons. If an item still fails, the m
 
 ## Where AI helped
 
-I worked through Claude Code. It wrote the code, the tests and the first draft of this file, proposed the stack and the design, ran the checks and did the deployment. I set the direction: solve the main problem, keep the result easy to read, do not over-engineer. I also chose the hosting and the free API key. It helped most with reading the log for traps, such as the Chinese note and the two versions of room 205.
+I worked through Claude Code. It wrote the code, the tests and the first draft of this file, proposed the stack and the design, ran the checks and did the deployment. I set the direction: solve the main problem, keep the result easy to read, do not over-engineer. I also chose the hosting and the free API key, and I rejected the first page design. It helped most with reading the log for traps, such as the Chinese note and the two versions of room 205.
 
 **One claim that did not hold.** The first version of the fact check was AI-written and its unit tests passed. A run on the supplied log, with each rejected item compared to its entries, showed the problem. The check had accepted 7 items for 30 May and 5 for 29 May, and nearly every rejection was wrong: it compared `2026-05-28` with "28 May" and called the 5 an invented number. The fix is commit `fix: accept the real dates of an entry and reject guessed gender`. After it, and a clearer prompt, both mornings passed on the first answer, with 24 and 18 items. `node --env-file=.env test/eval.ts` repeats the check.
 

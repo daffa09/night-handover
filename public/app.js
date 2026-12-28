@@ -1,10 +1,4 @@
 const $ = (id) => document.getElementById(id);
-const STATES = {
-  new_tonight: 'New tonight',
-  still_open: 'Still open from an earlier night',
-  newly_resolved: 'Resolved overnight',
-  resolved_earlier: 'Resolved on an earlier night',
-};
 const GROUPS = { act: 'Act this morning', pending: 'Pending', fyi: 'Good to know' };
 
 /** All log text goes through textContent, so HTML inside an entry is shown and never runs. */
@@ -35,64 +29,131 @@ function marked(text, quotes) {
 }
 
 function origin(source) {
-  const when = source.timestamp
-    ? source.timestamp.replace('T', ' ').slice(0, 16)
-    : source.shift
-      ? `night ending ${day(source.shift)}`
-      : 'no date in the log';
+  const when = source.timestamp?.replace('T', ' ').slice(0, 16);
   const about = [source.room && `room ${source.room}`, source.guest, source.status && `status: ${source.status}`];
   return [source.kind === 'event' ? 'Event' : 'Written log', source.id, when, ...about].filter(Boolean).join(' · ');
 }
 
-function itemView(item, sources) {
+function stateText(item, sources) {
+  if (item.state === 'new_tonight') return 'New tonight';
+  if (item.state === 'newly_resolved') return 'Resolved overnight';
+  if (item.state === 'resolved_earlier') return 'Resolved earlier';
+  const since = item.refs.map((ref) => sources[ref].shift).filter(Boolean).sort()[0];
+  return since ? `Open since ${day(since)}` : 'Still open';
+}
+
+/** "Room 208: the safe is locked" becomes a tag with 208 and the rest of the sentence. */
+function split(item, sources) {
+  const [, label, text] = item.text.match(/^([^:.]{2,40}):\s+(.+)$/s) ?? [];
+  if (label) return { label, text: text[0].toUpperCase() + text.slice(1) };
+  const room = item.refs.map((ref) => sources[ref].room).find(Boolean);
+  return { label: room ? `Room ${room}` : 'Log entry', text: item.text };
+}
+
+function tag(label, item) {
+  const room = label.match(/^Room (\d+)$/)?.[1];
+  const node = el('span', `tag ${item.priority} ${item.state} ${room ? 'room' : ''}`, room ?? label);
+  if (room) node.prepend(el('span', 'hidden', 'Room '));
+  return node;
+}
+
+const next = (item) => (item.action ? [el('p', 'next', el('b', '', 'Next step'), item.action)] : []);
+const checks = (item) => item.flags.map((f) => el('p', 'check', f));
+
+function openDetail(item, sources) {
+  const { label, text } = split(item, sources);
   const quotes = (ref) => item.evidence.filter((e) => e.ref === ref).map((e) => e.quote);
-  const count = item.refs.length === 1 ? '1 log entry' : `${item.refs.length} log entries`;
-  return el(
-    'li',
-    'item',
-    el('p', 'text', item.text),
-    ...(item.action ? [el('p', '', `Next: ${item.action}`)] : []),
-    ...item.flags.map((f) => el('p', 'flag', `Check: ${f}`)),
-    el('p', 'state', STATES[item.state]),
+  const entries = item.refs.map((ref) => sources[ref]).sort((a, b) => (a.shift ?? '').localeCompare(b.shift ?? ''));
+  const close = el('button', 'button', 'Close');
+  close.onclick = () => $('detail').close();
+  const title = el('h2', 'text', text);
+  title.id = 'detail-title';
+  $('detail').replaceChildren(
+    el('div', 'top', tag(label, item), close),
+    el('p', `state ${item.state}`, stateText(item, sources)),
+    title,
+    ...next(item),
+    ...(item.flags.length ? [el('h3', '', 'Check before you act'), ...checks(item)] : []),
+    el('h3', '', 'What the log says'),
     el(
-      'details',
-      '',
-      el('summary', '', `Show source (${count})`),
-      ...item.refs.map((ref) =>
-        el('blockquote', '', el('small', '', origin(sources[ref])), ...marked(sources[ref].text, quotes(ref))),
+      'ol',
+      'trail',
+      ...entries.map((s) =>
+        el(
+          'li',
+          '',
+          el('b', '', s.shift ? `Night ending ${day(s.shift)}` : 'No date in the log'),
+          el('span', 'meta', origin(s)),
+          el('blockquote', '', ...marked(s.text, quotes(s.id))),
+        ),
       ),
     ),
   );
+  $('detail').showModal();
+  $('detail').scrollTop = 0;
 }
 
-function render(handover) {
-  const list = (items) => el('ul', '', ...items.map((i) => itemView(i, handover.sources)));
-  const current = handover.items.filter((i) => i.state !== 'resolved_earlier');
-  const closed = handover.items.filter((i) => i.state === 'resolved_earlier');
-  const groups = Object.entries(GROUPS).map(([key, title]) => [key, title, current.filter((i) => i.priority === key)]);
-  const parts = [];
-  if (handover.warnings.length) parts.push(el('div', 'notice', ...handover.warnings.map((w) => el('p', '', w))));
-  if (handover.items.length) {
-    parts.push(el('div', 'tally', ...groups.map(([key, title, items]) => el('span', key, `${title}: ${items.length}`))));
+function card(item, sources, index) {
+  const { label, text } = split(item, sources);
+  const urgent = item.priority === 'act' && item.state !== 'resolved_earlier';
+  const entries = item.refs.length === 1 ? '1 log entry' : `${item.refs.length} log entries`;
+  const unclear = !urgent && item.flags.length ? `, ${item.flags.length} to check` : '';
+  const more = el('button', 'more', `See ${entries}${unclear}`);
+  more.onclick = () => openDetail(item, sources);
+  const node = el(
+    'article',
+    'card',
+    el('div', 'top', tag(label, item), el('span', `state ${item.state}`, stateText(item, sources))),
+    el('p', 'text', text),
+    ...next(item),
+    ...(urgent ? checks(item) : []),
+    more,
+  );
+  node.style.setProperty('--i', index);
+  return node;
+}
+
+function headline(title, summary) {
+  $('headline').textContent = title;
+  $('summary').textContent = summary;
+}
+
+function render({ items, sources, warnings, leftOut }) {
+  const board = (list, className = '') => el('div', `board ${className}`, ...list.map((item, i) => card(item, sources, i)));
+  const closed = items.filter((i) => i.state === 'resolved_earlier');
+  const groups = Object.keys(GROUPS).map((key) => [
+    key,
+    items.filter((i) => i.priority === key && i.state !== 'resolved_earlier'),
+  ]);
+  const [act, pending, fyi] = groups.map(([, list]) => list.length);
+  if (!items.length) headline('No handover for this morning', 'The log gave nothing to report.');
+  else {
+    headline(
+      act === 0 ? 'Nothing to act on first' : act === 1 ? '1 thing needs you this morning' : `${act} things need you this morning`,
+      `${pending} pending, ${fyi} good to know, ${closed.length} resolved on earlier nights`,
+    );
   }
-  for (const [key, title, items] of groups) {
-    if (items.length) parts.push(el('section', '', el('h2', key, title), list(items)));
+
+  const parts = [];
+  if (warnings.length) parts.push(el('div', 'notice', ...warnings.map((w) => el('p', '', w))));
+  for (const [key, list] of groups) {
+    if (list.length) parts.push(el('section', '', el('h2', '', GROUPS[key], ' ', el('span', '', list.length)), board(list, key)));
   }
   if (closed.length) {
-    parts.push(el('details', 'closed', el('summary', '', `Resolved on earlier nights (${closed.length})`), list(closed)));
+    parts.push(el('details', 'fold', el('summary', '', `Resolved on earlier nights (${closed.length})`), board(closed)));
   }
-  if (handover.leftOut.length) {
-    const unused = handover.leftOut.map((l) => el('blockquote', '', el('small', '', `Written log · ${l.id}`), l.text));
-    parts.push(el('details', 'closed', el('summary', '', `Not used: greetings and notes about the log (${unused.length})`), ...unused));
+  if (leftOut.length) {
+    const unused = leftOut.map((l) => el('blockquote', '', l.text));
+    parts.push(el('details', 'fold', el('summary', '', `Not used: greetings and notes about the log (${unused.length})`), ...unused));
   }
   $('result').replaceChildren(...parts);
 }
 
 function fail(message, retry) {
-  const button = el('button', '', 'Try again');
-  button.type = 'button';
+  headline('The handover did not load', 'Nothing below is a result. Try again, or read the log itself.');
+  const button = el('button', 'button', 'Try again');
   button.onclick = retry;
-  const box = el('div', 'notice error', el('p', '', message), button);
+  const box = el('div', 'notice', el('p', '', message), button);
   box.setAttribute('role', 'alert');
   $('result').replaceChildren(box);
 }
@@ -107,43 +168,47 @@ async function getJson(url, options) {
 }
 
 let feed;
+let latest;
 
-async function show() {
-  const morningDate = $('morning').value;
-  $('go').disabled = $('morning').disabled = true;
-  $('result').replaceChildren();
-  $('status').textContent = `Reading the log up to ${day(morningDate)}, 07:00. This can take a minute.`;
+async function show(morningDate) {
+  latest = morningDate;
+  headline(`Reading the log up to ${day(morningDate)}`, 'A morning that was not opened before can take a minute.');
+  $('result').replaceChildren(el('div', 'board act', ...[0, 1, 2].map(() => el('div', 'ghost'))));
   try {
     const handover = await getJson('/handover', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...feed, morningDate }),
     });
-    render(handover);
+    // Another morning may have been picked while this one was loading.
+    if (latest === morningDate) render(handover);
   } catch (e) {
-    fail(e.message, show);
-  } finally {
-    $('status').textContent = '';
-    $('go').disabled = $('morning').disabled = false;
+    if (latest === morningDate) fail(e.message, () => show(morningDate));
   }
 }
 
+function morningChoice(iso, checked) {
+  const input = el('input');
+  Object.assign(input, { type: 'radio', name: 'morning', checked, onchange: () => show(iso) });
+  const [weekday, date, month] = day(iso).replace(',', '').split(' ');
+  return el('label', '', input, weekday, ' ', el('b', '', date), ' ', month);
+}
+
 async function start() {
-  $('result').replaceChildren();
   try {
     const { mornings, ...sample } = await getJson('/sample');
     feed = sample;
     $('hotel').textContent = feed.hotel.name;
-    $('morning').replaceChildren(...mornings.map((m) => new Option(day(m), m)));
-    $('morning').value = mornings.at(-1);
-    await show();
+    $('mornings').append(...mornings.map((m) => morningChoice(m, m === mornings.at(-1))));
+    await show(mornings.at(-1));
   } catch (e) {
     fail(e.message, start);
   }
 }
 
-$('form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  show();
+$('detail').addEventListener('click', (e) => {
+  // A click on the padding also has the dialog as its target, so check the position.
+  const box = $('detail').getBoundingClientRect();
+  if (e.target === $('detail') && (e.clientX < box.left || e.clientY < box.top)) $('detail').close();
 });
 start();
