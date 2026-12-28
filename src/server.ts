@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import rateLimit from '@fastify/rate-limit';
 import Fastify from 'fastify';
 import { z } from 'zod';
@@ -14,13 +16,17 @@ const sample = { hotel, events, proseText: file('data/night-logs.md') };
 const lastMorning = events.map((e: { timestamp: string }) => shiftOf(e.timestamp, hotel.timezone)).sort().at(-1);
 const mornings = [...new Set(collectSources({ ...sample, morningDate: lastMorning }).sources.map((s) => s.shift))];
 
-export async function buildServer(generate: Generate = gemini, logger = true) {
+export async function buildServer(generate: Generate = gemini, logger = true, cacheDir = process.env.CACHE_DIR ?? '.cache') {
+  mkdirSync(cacheDir, { recursive: true });
   const app = Fastify({ logger, bodyLimit: 1_000_000, trustProxy: 'loopback, uniquelocal' });
   await app.register(rateLimit, { max: 60, timeWindow: '1 minute' });
 
-  // The same input gives the same handover, and a repeated request costs no model quota.
-  // shortcut: in memory, lost on restart; use a table when more than one instance runs.
-  const cache = new Map<string, Promise<Handover>>();
+  // The same input gives the same handover, also after a restart, and costs no model quota.
+  // shortcut: files are never removed; add a clean-up when this runs for real hotels.
+  const running = new Map<string, Promise<Handover>>();
+  const saved = (key: string) => join(cacheDir, `${key}.json`);
+  const read = async (key: string): Promise<Handover | undefined> =>
+    readFile(saved(key), 'utf8').then(JSON.parse).catch(() => undefined);
 
   app.addHook('onSend', async (_req, reply) => {
     reply.header(
@@ -54,16 +60,20 @@ export async function buildServer(generate: Generate = gemini, logger = true) {
     }
     const input = parsed.data;
     const log = req.log.child({ hotel: input.hotel.id, morning: input.morningDate });
-    const key = createHash('sha256').update(JSON.stringify(input)).digest('hex');
-    const cached = cache.get(key);
-    const handover = cached ?? createHandover(input, generate, (message, details) => log.info(details, message));
-    if (!cached) {
-      cache.set(key, handover);
-      handover.catch(() => cache.delete(key));
-      if (cache.size > 100) cache.delete(cache.keys().next().value!);
+    const key = createHash('sha256').update(JSON.stringify([process.env.VERSION, input])).digest('hex');
+    const stored = await read(key);
+    let handover = running.get(key);
+    if (!stored && !handover) {
+      handover = createHandover(input, generate, (message, details) => log.info(details, message));
+      running.set(key, handover);
+      const done = () => running.delete(key);
+      handover.then((h) => writeFile(saved(key), JSON.stringify(h))).then(done, (e: Error) => {
+        done();
+        if (!(e instanceof ModelError)) log.error(e, 'handover not saved');
+      });
     }
-    const result = await handover;
-    log.info({ cached: Boolean(cached), items: result.items.length, warnings: result.warnings }, 'handover sent');
+    const result = stored ?? (await handover!);
+    log.info({ cached: Boolean(stored), items: result.items.length, warnings: result.warnings }, 'handover sent');
     return result;
   });
 

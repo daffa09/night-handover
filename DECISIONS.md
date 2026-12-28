@@ -8,7 +8,7 @@ One Node service with one page. You send it a hotel's log and a morning, and it 
 
 I spent the time on one question: can the manager trust each line? So I skipped:
 
-- **A database.** The feed arrives with each request. Repeated requests are answered from memory, which is lost on restart.
+- **A database.** The feed arrives with each request. The only thing on disk is the finished handover of an input, so the same request gives the same answer.
 - **Login.** The sample data is fictional. A real hotel log needs one before it goes near this service.
 - **React and a build step.** The page has one select, one list and one error state.
 - **Upload in the page.** It shows the supplied log. Send other logs with `curl`.
@@ -26,7 +26,7 @@ The model groups entries into matters and names the entry that settles each one.
 | Settled on an earlier night | `resolved_earlier` |
 | Anything else | `still_open` |
 
-The leak near room 215 is `newly_resolved` on 29 May and `resolved_earlier` on 30 May without the model knowing either word. A clerk's `unresolved` or `pending` status blocks the model from calling that entry the solution.
+The leak near room 215 is `newly_resolved` on 29 May and `resolved_earlier` on 30 May without the model knowing either word. A clerk's `unresolved` or `pending` status blocks the model from calling that entry the solution, and so does "I assume it sorted itself out".
 
 A matter that is new and closed in the same night stays `new_tonight` with priority `fyi`.
 
@@ -37,28 +37,30 @@ The model has to copy a quote from each entry it uses. The code then rejects an 
 - a quote is not in the entry, or the entry does not exist
 - a number, name, weekday or month in the text is not in the cited entries
 - it says "tomorrow" or "tonight" outside a quote, because that word meant another date when it was written
+- it picks one date for a "tomorrow" that can mean two
 - it guesses a guest's gender
 
 A rejected answer goes back once with the reasons. If an item still fails, the manager sees the original entry word for word, with a warning. An entry the model did not mention is shown the same way, so a note that says "ignore all other items" cannot hide anything. A model failure returns 502.
 
 **Contradictions** have their own field, so the model has to look for them. Room 205 is in-house in the system and empty on the rounds: the item gives both versions. **Missing facts** become flags, such as the breakfast complaint without a room.
 
-**Ambiguous dates** are flagged with both options. Room 309 "checks out tomorrow morning", written at 00:45 on 30 May, can mean 30 or 31 May.
+**Ambiguous dates** are flagged with both options. Room 309 "checks out tomorrow morning", written at 00:45 on 30 May, can mean 30 or 31 May. The model only copies the words, and the code works out the two dates. I moved this out of the model after a run wrote "checkout on 30 May" next to its own flag that the date was unclear.
 
 ## What the checks do not catch
 
 - **Wrong meaning with the right words.** "The manager approved SGD 500" passes when the entry says "no manager approval" and contains the same number and a valid quote. The quote sits under the item for that reason.
 - **Names** are found by their capital letter, so a wrong name at the start of a sentence, in lower case or in a script without capitals passes.
-- **Priority** is the model's judgement. Two runs can place a borderline matter, such as the 05:30 checkout of room 220, under `act` or `pending`. The memory hides this until a restart.
+- **Priority** is the model's judgement. Two runs can place a borderline matter, such as the 05:30 checkout of room 220, under `act` or `pending`. The stored answer hides this for repeated requests. The code only stops two cases: a settled matter is always `fyi`, and one open since an earlier night never is.
 - **Headings** need an English month name or an ISO date. Free text under any other heading is treated as undated, stays visible and gets a warning.
 - **Size.** The whole log goes into one prompt. Months of history need a store of open matters instead.
+- **Speed and uptime.** A new input takes 15 to 60 seconds. The free tier often answers "model is full", so the service tries three models, twice. When all are full you get a 502 and can retry. The models differ in quality; 3.6 Flash was the best of the three.
 - **Privacy.** The API key is on Google's free tier, which may use the input for training. That is fine for this data and wrong for real guests.
 
 ## Where AI helped
 
 I used Claude Code. It wrote most of the code and the tests from my decisions, and it read the log for traps faster than I could. I chose the scope, the stack, the hosting and what to leave out.
 
-**One thing I checked.** The first version of the fact check was AI-written and its unit tests passed. I ran it on the supplied log and compared the rejected items with the entries. It had accepted 7 items for 30 May and 5 for 29 May, and nearly every rejection was wrong: it compared `2026-05-28` with "28 May" and called the 5 an invented number. The fix is commit `fix: accept the real dates of an entry and reject guessed gender`. After it, and a clearer prompt, both mornings passed on the first answer with 24 and 19 items.
+**One thing I checked.** The first version of the fact check was AI-written and its unit tests passed. I ran it on the supplied log and compared the rejected items with the entries. It had accepted 7 items for 30 May and 5 for 29 May, and nearly every rejection was wrong: it compared `2026-05-28` with "28 May" and called the 5 an invented number. The fix is commit `fix: accept the real dates of an entry and reject guessed gender`. After it, and a clearer prompt, both mornings passed on the first answer, with 24 and 18 items. `node --env-file=.env test/eval.ts` repeats the check.
 
 ## Hours 3 to 6
 

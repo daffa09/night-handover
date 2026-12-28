@@ -14,7 +14,7 @@ curl -s https://handover.daffathan-labs.my.id/sample \
   | curl -s https://handover.daffathan-labs.my.id/handover -H 'content-type: application/json' -d @-
 ```
 
-A first request takes 10 to 60 seconds. The same input again comes from memory.
+A new input takes 15 to 60 seconds. The same input again is answered at once. The service runs on Gemini's free tier: a 502 means every model was full, so try again after a minute.
 
 ## Run it
 
